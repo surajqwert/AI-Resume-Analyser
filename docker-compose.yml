@@ -1,0 +1,10 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: talentlens
+      MYSQL_ROOT_PASSWORD: localpass
+    ports: ["3307:3306"]
+    volumes: ["dbdata:/var/lib/mysql"]
+volumes:
+  dbdata:
