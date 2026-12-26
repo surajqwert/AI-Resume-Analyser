@@ -29,6 +29,8 @@ public class Resume {
     public Long getId() { return id; }
     public Long getJobId() { return jobId; }
     public String getBlobName() { return blobName; }
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getAnalysisJson() { return analysisJson; }
     public void complete(int score, String json) { this.score = score; this.analysisJson = json; this.status = "DONE"; }
     public String getFileName() { return fileName; }
     public String getStatus() { return status; }
