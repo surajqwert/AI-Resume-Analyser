@@ -23,6 +23,8 @@ public class AuthController {
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final JwtEncoder encoder;
+    @org.springframework.beans.factory.annotation.Value("${app.registration.enabled:false}")
+    private boolean registrationEnabled;
 
     AuthController(UserRepository users, PasswordEncoder passwords, JwtEncoder encoder) {
         this.users = users;
@@ -33,6 +35,7 @@ public class AuthController {
     @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     void register(@Valid @RequestBody Credentials c) {
+        if (!registrationEnabled) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         String email = c.email().toLowerCase();
         if (users.findByEmail(email).isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT);

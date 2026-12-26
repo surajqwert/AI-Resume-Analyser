@@ -5,6 +5,7 @@ import java.nio.file.*;
 import org.springframework.stereotype.Service;
 
 @Service
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.storage", havingValue = "local", matchIfMissing = true)
 public class LocalStorageService implements StorageService {
     private final Path root = Path.of("uploads");
 
