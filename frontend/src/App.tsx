@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import JobPage from './JobPage'
+import Landing from './Landing'
 import { api } from './api'
 import type { Job } from './api'
 
@@ -16,7 +17,9 @@ export default function App() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 p-6">
-      {loggedIn ? <Dashboard onLogout={logout} /> : <Login onLogin={() => setLoggedIn(true)} />}
+      {loggedIn
+        ? <Dashboard onLogout={logout} />
+        : <Landing><Login onLogin={() => setLoggedIn(true)} /></Landing>}
     </main>
   )
 }
