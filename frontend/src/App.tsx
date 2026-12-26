@@ -1,106 +1,85 @@
-import { useEffect, useState } from 'react'
-import JobPage from './JobPage'
-import Landing from './Landing'
+import { useState } from 'react'
 import { api } from './api'
-import type { Job } from './api'
+import { useTheme } from './theme'
+import { btn, card, field, muted } from './ui'
+import Candidate from './Candidate'
+import Recruiter from './Recruiter'
 
-const input = 'w-full rounded-lg bg-slate-800 border border-slate-700 p-3 outline-none focus:border-indigo-500'
-const button = 'rounded-lg bg-indigo-600 px-5 py-3 font-semibold hover:bg-indigo-500'
+type Role = 'RECRUITER' | 'CANDIDATE'
 
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(!!sessionStorage.getItem('token'))
-
-  function logout() {
-    sessionStorage.removeItem('token')
-    setLoggedIn(false)
-  }
+  const [dark, toggle] = useTheme()
+  const [role, setRole] = useState(sessionStorage.getItem('role') as Role | null)
+  const [portal, setPortal] = useState<Role | null>(null)
+  const logout = () => { sessionStorage.clear(); setRole(null); setPortal(null) }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 p-6">
-      {loggedIn
-        ? <Dashboard onLogout={logout} />
-        : <Landing><Login onLogin={() => setLoggedIn(true)} /></Landing>}
-    </main>
+    <div className="min-h-screen bg-violet-50 bg-[radial-gradient(ellipse_at_top,#ddd6fe_0%,transparent_60%)] dark:bg-[radial-gradient(ellipse_at_top,#4c1d95_0%,transparent_60%)] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+      <header className="sticky top-0 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
+        <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-4">
+          <button className="mr-auto text-xl font-extrabold" onClick={() => setPortal(null)}>Talent<span className="text-violet-500">Lens</span></button>
+          <button onClick={toggle} aria-label="Switch theme">{dark ? '☀️ Light' : '🌙 Dark'}</button>
+          {role && <button className={muted} onClick={logout}>Log out</button>}
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-6 py-8">
+        {role === 'RECRUITER' ? <Recruiter /> : role === 'CANDIDATE' ? <Candidate />
+          : portal ? <Auth portal={portal} done={setRole} /> : <Home pick={setPortal} />}
+      </main>
+    </div>
   )
 }
 
-function Login({ onLogin }: { onLogin: () => void }) {
+function Home({ pick }: { pick: (r: Role) => void }) {
+  return (
+    <div className="space-y-10 py-10 text-center">
+      <h1 className="text-4xl font-extrabold sm:text-6xl">Hiring with <span className="bg-gradient-to-r from-violet-500 to-fuchsia-500 bg-clip-text text-transparent">visible proof</span></h1>
+      <p className={`text-lg ${muted}`}>Match resumes to jobs and see the reason behind every score.</p>
+      <div className="grid gap-5 text-left sm:grid-cols-2">
+        {([['CANDIDATE', '🎯 I’m looking for a job', 'Apply, see your match and find skill gaps.'],
+          ['RECRUITER', '🏢 I’m hiring', 'Post jobs, rank applicants and shortlist.']] as const).map(([r, title, text]) => (
+          <button key={r} onClick={() => pick(r)} className={`${card} text-left transition hover:-translate-y-1 hover:!border-violet-500`}>
+            <h2 className="text-2xl font-bold">{title}</h2>
+            <p className={`mt-2 ${muted}`}>{text}</p>
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {["1. Upload a resume", "2. Match it to a job", "3. See the evidence"].map(step => <div key={step} className={`${card} font-semibold`}>{step}</div>)}
+      </div>
+    </div>
+  )
+}
+
+function Auth({ portal, done }: { portal: Role; done: (r: Role) => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [isNew, setNew] = useState(false)
   const [error, setError] = useState('')
 
-  async function submit() {
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
     try {
+      if (isNew) await api('/api/auth/register', 'POST', { email, password, role: portal })
       const data = await api('/api/auth/login', 'POST', { email, password })
+      if (data.role !== portal) return setError('This account belongs to the other portal.')
       sessionStorage.setItem('token', data.token)
-      onLogin()
-    } catch {
-      setError('Login failed. Check your details and that the backend is running.')
+      sessionStorage.setItem('role', data.role)
+      done(data.role)
+    } catch (err) {
+      const code = (err as Error).message
+      setError(code === '403' ? 'Recruiter sign-up is by invitation.' : code === '409' ? 'Account exists. Sign in instead.' : 'Check your email and password (8+ characters).')
     }
   }
 
   return (
-    <div className="mx-auto mt-24 max-w-sm space-y-4 rounded-2xl bg-slate-900 p-8">
-      <h1 className="text-3xl font-bold">Talent<span className="text-indigo-400">Lens</span></h1>
-      <p className="text-slate-400">Resume screening with evidence</p>
-      <input className={input} placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-      <input className={input} type="password" placeholder="Password" value={password}
-        onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      <button className={`${button} w-full`} onClick={submit}>Sign in</button>
-    </div>
-  )
-}
-
-function Dashboard({ onLogout }: { onLogout: () => void }) {
-  const [jobs, setJobs] = useState<Job[]>([])
-  const [selected, setSelected] = useState<Job | null>(null)
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    api('/api/jobs').then(setJobs).catch(() => setError('Could not load jobs. Log out and sign in again.'))
-  }, [])
-
-  async function create() {
-    try {
-      const job = await api('/api/jobs', 'POST', { title, description })
-      setJobs([job, ...jobs])
-      setTitle('')
-      setDescription('')
-      setError('')
-    } catch {
-      setError('Could not create the job. Fill in both fields or sign in again.')
-    }
-  }
-
-  if (selected) return <JobPage job={selected} onBack={() => setSelected(null)} />
-
-  return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Talent<span className="text-indigo-400">Lens</span></h1>
-        <button className="text-slate-400 hover:text-white" onClick={onLogout}>Log out</button>
-      </header>
-      <section className="space-y-3 rounded-2xl bg-slate-900 p-6">
-        <h2 className="font-semibold">New job</h2>
-        <input className={input} placeholder="Job title" value={title} onChange={e => setTitle(e.target.value)} />
-        <textarea className={input} rows={3} placeholder="Job description" value={description}
-          onChange={e => setDescription(e.target.value)} />
-        <button className={button} onClick={create}>Create job</button>
-        {error && <p className="text-sm text-red-400">{error}</p>}
-      </section>
-      <section className="grid gap-4 sm:grid-cols-2">
-        {jobs.map(j => (
-          <article key={j.id} onClick={() => setSelected(j)}
-            className="cursor-pointer rounded-2xl border border-slate-800 bg-slate-900 p-5 hover:border-indigo-500">
-            <h3 className="text-lg font-semibold">{j.title}</h3>
-            <p className="mt-2 line-clamp-3 text-sm text-slate-400">{j.description}</p>
-            <p className="mt-3 text-sm text-indigo-400">Open →</p>
-          </article>
-        ))}
-      </section>
-    </div>
+    <form onSubmit={submit} className={`${card} mx-auto max-w-sm space-y-4`}>
+      <h2 className="text-2xl font-bold">{portal === 'RECRUITER' ? 'Recruiter' : 'Candidate'} {isNew ? 'sign up' : 'sign in'}</h2>
+      <input className={field} type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
+      <input className={field} type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} />
+      {error && <p className="text-sm text-red-500">{error}</p>}
+      <button className={`${btn} w-full`}>{isNew ? 'Create account' : 'Sign in'}</button>
+      <button type="button" className={`w-full text-sm ${muted}`} onClick={() => setNew(!isNew)}>{isNew ? 'Have an account? Sign in' : 'New here? Create an account'}</button>
+    </form>
   )
 }
